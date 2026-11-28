@@ -293,7 +293,7 @@ const pctOf=(h,n)=>n?Math.round(h/n*100):null;
 
 /* ============ ESTADO ============ */
 const KEY='cfo-bombeiro-pi-v1';
-const defState=()=>({v:2,custom:emptyCustom(),topics:{},sessions:[],lessons:{},schedule:{1:['pen'],2:['por'],3:['leg'],4:['con','adm'],5:['rl','inf']},settings:{goal:75,minQ:5,lastBackup:null}});
+const defState=()=>({v:2,custom:emptyCustom(),topics:{},sessions:[],lessons:{},schedule:{0:[],6:[],1:['pen'],2:['por'],3:['leg'],4:['con','adm'],5:['rl','inf']},settings:{goal:75,minQ:5,lastBackup:null}});
 let S;
 const RV=[7,15,30];
 const cleanRv=o=>{const r={};RV.forEach(n=>r[n]=o&&typeof o[n]==='string'?o[n]:null);return r};
@@ -316,7 +316,7 @@ function normalize(o){if(o&&typeof o==='object'&&(+o.v||1)<2)o=migrateV1(o);
   const d=defState(); if(!o||typeof o!=='object')return d;
   if(o.topics&&typeof o.topics==='object')for(const[k,v]of Object.entries(o.topics))if(TP[k]&&v&&typeof v==='object')d.topics[k]={done:typeof v.done==='string'?v.done:null,rev:Array.isArray(v.rev)?v.rev.filter(x=>typeof x==='string'):[],rv:cleanRv(v.rv)};
   if(Array.isArray(o.sessions))d.sessions=o.sessions.filter(x=>x&&SJ[x.s]&&typeof x.d==='string'&&Number.isFinite(+x.h)&&Number.isFinite(+x.e)).map(x=>({id:String(x.id||uid()),d:x.d,s:x.s,t:x.t&&TP[x.t]?x.t:null,h:Math.max(0,+x.h|0),e:Math.max(0,+x.e|0),k:x.k==='sim'?'sim':'q',g:x.g?String(x.g):null}));
-  if(o.schedule&&typeof o.schedule==='object'){const sc={};for(let i=1;i<=5;i++)sc[i]=Array.isArray(o.schedule[i])?[...new Set(o.schedule[i].filter(s=>SJ[s]))]:[];d.schedule=sc;}
+  if(o.schedule&&typeof o.schedule==='object'){const sc={};for(let i=0;i<=6;i++)sc[i]=Array.isArray(o.schedule[i])?[...new Set(o.schedule[i].filter(s=>SJ[s]))]:[];d.schedule=sc;}
   d.custom=CU;
   if(o.lessons&&typeof o.lessons==='object')for(const[dt,m]of Object.entries(o.lessons)){if(!/^\d{4}-\d{2}-\d{2}$/.test(dt)||!m||typeof m!=='object')continue;const r={};for(const[sid,n]of Object.entries(m)){const v=clamp(+n|0,0,99);if(SJ[sid]&&v)r[sid]=v}if(Object.keys(r).length)d.lessons[dt]=r}
   if(o.settings&&typeof o.settings==='object'){d.settings.goal=clamp(+o.settings.goal||75,1,100);d.settings.minQ=clamp(+o.settings.minQ||5,1,50);d.settings.lastBackup=typeof o.settings.lastBackup==='string'?o.settings.lastBackup:null;}
@@ -350,7 +350,7 @@ function streak(){
   const a=activityDates();let d=new Date();if(!a.has(ymd(d)))d.setDate(d.getDate()-1);
   let n=0;while(a.has(ymd(d))){n++;d.setDate(d.getDate()-1)}return n;
 }
-const scheduledIds=()=>new Set([].concat(...[1,2,3,4,5].map(d=>S.schedule[d])));
+const scheduledIds=()=>new Set([].concat(...[0,1,2,3,4,5,6].map(d=>S.schedule[d])));
 
 /* ============ VIEW STATE ============ */
 const view={tab:'hoje',day:new Date().getDay(),open:new Set(),q:'',filter:'all',weak:'pct',rvMode:'pend',rvSubj:'all'};
@@ -442,6 +442,7 @@ function vHoje(){
     ${list.length?list.map(t=>{const r=S.topics[t.id].rev;return`<div class="topic"><div class="tt">${esc(t.title)}<small>${badge(ST.T[t.id].h,ST.T[t.id].e)} <span class="sub">${SJ[t.sid].s} · ${r.length?'revisado '+fmtD(r[r.length-1]):'nunca revisado'}</span></small></div><button class="mini" data-act="rev" data-id="${t.id}">Revisei ✓</button></div>`}).join(''):'<div class="empty">Marque tópicos como estudados para eles aparecerem aqui.</div>'}</section>`;
     const sims={};S.sessions.filter(x=>x.k==='sim').forEach(x=>{const g=x.g||x.d;(sims[g]=sims[g]||{d:x.d,h:0,e:0}).h+=x.h;sims[g].e+=x.e});
     const sl=Object.values(sims).sort((a,b)=>b.d.localeCompare(a.d)).slice(0,5);
+    S.schedule[6].forEach(i=>{h+=subjCard(i)});
     h+=`<section class="card"><h2>📝 Simulado</h2><button class="btn full" data-act="sim">Registrar simulado</button>
     ${sl.map(x=>`<div class="hist"><span class="grow">${fmtD(x.d)}</span><span class="sub">${x.h+x.e} questões</span>${badge(x.h,x.e)}</div>`).join('')}</section>`;
   }else{
@@ -449,6 +450,7 @@ function vHoje(){
     const use=done.length?done:SUBJECTS.filter(s=>ST.J[s.id].done>0);
     h+=`<div class="note">${done.length?'✅ Domingo é só questões das matérias que você já concluiu.':'Você ainda não concluiu nenhuma matéria. Fazendo questões dos tópicos já estudados:'}</div>`;
     if(!use.length)h+=`<div class="card empty">Marque tópicos como estudados no Edital para eles aparecerem aqui.</div>`;
+    S.schedule[0].filter(i=>!use.some(u=>u.id===i)).forEach(i=>{h+=subjCard(i)});
     use.forEach(s=>{
       const list=sortWeak(ALL.filter(t=>t.sid===s.id&&(done.length||ST.T[t.id].done))).slice(0,6);
       h+=`<section class="card"><div class="sj-h"><span class="ico">${s.e}</span><div class="grow"><h3>${esc(s.n)}</h3><div class="sub">${ST.J[s.id].n} questões · ${pctOf(ST.J[s.id].h,ST.J[s.id].n)??'–'}${ST.J[s.id].n?'%':''}</div></div><button class="mini" data-act="goto" data-id="${s.id}">Ver todos</button></div>${list.map(t=>topicRow(t)).join('')}</section>`;
@@ -565,7 +567,8 @@ function vPlano(){
   const sched=scheduledIds();
   let h=`<div class="note">Segunda a sexta: matérias novas do edital. Sábado: revisão + simulado. Domingo: só questões das matérias concluídas. Ao concluir uma matéria, o app oferece trocar o espaço dela por outra.</div>`;
   h+=[1,2,3,4,5].map(d=>`<section class="card" style="border-left:5px solid ${DCOL[d]}"><h2>${DAYS[d]}</h2><div class="chips">${S.schedule[d].map((sid,i)=>`<button class="chip" data-act="slot" data-d="${d}" data-i="${i}"><span class="dot" style="background:${SJ[sid].c}"></span>${SJ[sid].s}${isComplete(sid)?' ✅':''}</button>`).join('')}<button class="chip" data-act="slot" data-d="${d}" data-i="-1">＋ matéria</button></div></section>`).join('');
-  h+=`<section class="card" style="border-left:5px solid ${DCOL[6]}"><h2>Sábado</h2><p class="sub">Revisão + simulado</p></section><section class="card" style="border-left:5px solid ${DCOL[0]}"><h2>Domingo</h2><p class="sub">Só questões${SUBJECTS.some(s=>isComplete(s.id))?' de: '+SUBJECTS.filter(s=>isComplete(s.id)).map(s=>s.s).join(', '):' (nenhuma matéria concluída ainda)'}</p></section>`;
+  const chipsOf=d=>`<div class="chips">${S.schedule[d].map((sid,i)=>`<button class="chip" data-act="slot" data-d="${d}" data-i="${i}"><span class="dot" style="background:${SJ[sid].c}"></span>${SJ[sid].s}${isComplete(sid)?' ✅':''}</button>`).join('')}<button class="chip" data-act="slot" data-d="${d}" data-i="-1">＋ matéria</button></div>`;
+  h+=`<section class="card" style="border-left:5px solid ${DCOL[6]}"><h2>Sábado</h2><p class="sub" style="margin-bottom:8px">Revisão + simulado, mais as matérias que você adicionar:</p>${chipsOf(6)}</section><section class="card" style="border-left:5px solid ${DCOL[0]}"><h2>Domingo</h2><p class="sub" style="margin-bottom:8px">Questões${SUBJECTS.some(s=>isComplete(s.id))?' das concluídas ('+SUBJECTS.filter(s=>isComplete(s.id)).map(s=>s.s).join(', ')+')':' (nenhuma matéria concluída ainda)'}, mais as matérias que você adicionar:</p>${chipsOf(0)}</section>`;
   const fila=SUBJECTS.filter(s=>!sched.has(s.id)&&!isComplete(s.id));
   h+=`<section class="card"><h2>Fila de espera</h2><p class="sub" style="margin-bottom:8px">Matérias que ainda não entraram no cronograma:</p><div class="chips">${fila.length?fila.map(s=>`<span class="chip"><span class="dot" style="background:${s.c}"></span>${s.s} · ${ST.J[s.id].done}/${ST.J[s.id].total}</span>`).join(''):'<span class="sub">Todas as matérias já estão no cronograma ou concluídas.</span>'}</div></section>`;
   const conc=SUBJECTS.filter(s=>isComplete(s.id));
@@ -676,7 +679,7 @@ function openNewSubject(day){
   <div class="two"><div class="field"><label for="ns_s">Nome curto (opcional)</label><input id="ns_s" maxlength="20"></div><div class="field"><label for="ns_e">Emoji</label><input id="ns_e" maxlength="8" value="📘"></div></div>
   <div class="field"><label>Cor</label>${swatches(c)}</div>
   <div class="field"><label for="ns_t">Tópicos do edital (um por linha, opcional)</label><textarea id="ns_t" placeholder="Cole aqui o conteúdo programático, um tópico por linha"></textarea></div>
-  <div class="field"><label for="ns_d">Colocar no cronograma</label><select id="ns_d"><option value="">Não colocar agora</option>${[1,2,3,4,5].map(d=>`<option value="${d}" ${d===day?'selected':''}>${DAYS[d]}</option>`).join('')}</select></div>
+  <div class="field"><label for="ns_d">Colocar no cronograma</label><select id="ns_d"><option value="">Não colocar agora</option>${[1,2,3,4,5,6,0].map(d=>`<option value="${d}" ${d===day?'selected':''}>${DAYS[d]}</option>`).join('')}</select></div>
   <button class="btn full" data-act="savesubj">Criar matéria</button><button class="btn ghost full" data-act="close">Cancelar</button>`);
 }
 function saveNewSubject(){
@@ -684,7 +687,7 @@ function saveNewSubject(){
   const id='c'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
   S.custom.subjects.push({id,n:n.slice(0,80),s:($('#ns_s').value.trim()||n).slice(0,20),c:$('#sw_c').value,e:($('#ns_e').value.trim()||'📘').slice(0,8)});
   parseLines($('#ns_t').value).forEach(t=>S.custom.topics.push({id:id+'.c'+(S.custom.seq++),sid:id,t}));
-  const d=+$('#ns_d').value;if(d>=1&&d<=5)S.schedule[d].push(id);
+  const d=+$('#ns_d').value;if(d>=0&&d<=6&&$('#ns_d').value!=='')S.schedule[d].push(id);
   commitCustom();closeSheet();view.open.add(id);render();toast('Matéria criada');
 }
 function openAddTopics(sid){
