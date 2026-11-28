@@ -259,16 +259,16 @@ const BASE_SUBJECTS=[
 const MIG={};
 const SUBJECTS=[],SJ={},TP={},ALL=[];
 const BASE_IDS=new Set(BASE_SUBJECTS.map(b=>b.id));
-const emptyCustom=()=>({seq:0,subjects:[],topics:[]});
+const emptyCustom=()=>({seq:0,subjects:[],topics:[],hidden:[]});
 function applyCustom(cu){
   SUBJECTS.length=0;ALL.length=0;for(const k in SJ)delete SJ[k];for(const k in TP)delete TP[k];
-  BASE_SUBJECTS.forEach(b=>SUBJECTS.push({id:b.id,n:b.n,s:b.s,c:b.c,e:b.e,t:b.t.slice(),ids:b.t.map((_,i)=>b.id+'.'+i),custom:false}));
+  BASE_SUBJECTS.filter(b=>!(cu.hidden||[]).includes(b.id)).forEach(b=>SUBJECTS.push({id:b.id,n:b.n,s:b.s,c:b.c,e:b.e,t:b.t.slice(),ids:b.t.map((_,i)=>b.id+'.'+i),custom:false}));
   cu.subjects.forEach(x=>SUBJECTS.push({id:x.id,n:x.n,s:x.s,c:x.c,e:x.e,t:[],ids:[],custom:true}));
   cu.topics.forEach(x=>{const sj=SUBJECTS.find(y=>y.id===x.sid);if(sj){sj.t.push(x.t);sj.ids.push(x.id)}});
   SUBJECTS.forEach(sj=>{SJ[sj.id]=sj;sj.t.forEach((title,i)=>{const id=sj.ids[i];TP[id]={id,sid:sj.id,title,custom:/\.c\d+$/.test(id)};ALL.push(TP[id])})});
 }
 function cleanCustom(c){
-  const r=emptyCustom();if(!c||typeof c!=='object')return r;r.seq=Math.max(0,+c.seq|0);
+  const r=emptyCustom();if(!c||typeof c!=='object')return r;r.seq=Math.max(0,+c.seq|0);r.hidden=(Array.isArray(c.hidden)?c.hidden:[]).filter(x=>BASE_IDS.has(x));
   const ids=new Set(BASE_IDS);
   (Array.isArray(c.subjects)?c.subjects:[]).forEach(x=>{if(x&&typeof x.id==='string'&&/^c[a-z0-9]+$/.test(x.id)&&!ids.has(x.id)&&typeof x.n==='string'&&x.n.trim()){ids.add(x.id);r.subjects.push({id:x.id,n:x.n.trim().slice(0,80),s:String(x.s||x.n).trim().slice(0,20),c:/^#[0-9a-f]{6}$/i.test(x.c)?x.c:'#3b82f6',e:String(x.e||'📘').slice(0,8)})}});
   const seen=new Set();
@@ -478,7 +478,7 @@ function edList(){
     any=true;
     const j=ST.J[s.id],p=j.total?Math.round(j.done/j.total*100):0,open=view.open.has(s.id)||!!q||view.filter!=='all';
     return`<section class="card ${open?'open':''}" id="sj-${s.id}"><button class="acc-h" data-act="acc" data-id="${s.id}"><div class="sj-h"><span class="ico">${s.e}</span><div class="grow"><h3>${esc(s.n)}</h3><div class="sub">${j.done}/${j.total} tópicos · ${j.n} questões</div></div>${badge(j.h,j.e)}<span class="chev">▶</span></div><div style="margin-top:10px">${bar(p,j.total>0&&j.done===j.total?'good':'mid')}</div></button>
-    ${open?`${lessonRow(s.id)}<div style="margin-top:8px">${ts.map(t=>topicRow(t)).join('')}</div><div class="row" style="gap:8px;margin-top:10px"><button class="btn sec grow" data-act="addtopics" data-s="${s.id}">＋ Adicionar tópico</button>${s.custom?`<button class="btn ghost" data-act="editsubj" data-s="${s.id}">Editar matéria</button>`:''}</div>`:''}</section>`;
+    ${open?`${lessonRow(s.id)}<div style="margin-top:8px">${ts.map(t=>topicRow(t)).join('')}</div><div class="row" style="gap:8px;margin-top:10px"><button class="btn sec grow" data-act="addtopics" data-s="${s.id}">＋ Adicionar tópico</button>${s.custom?`<button class="btn ghost" data-act="editsubj" data-s="${s.id}">Editar matéria</button>`:''}</div><button class="btn danger full" style="margin-top:8px" data-act="delsubj" data-s="${s.id}">🗑 Excluir matéria</button>`:''}</section>`;
   }).join('');
   return any?out:'<div class="card empty">Nenhum tópico encontrado.</div>';
 }
@@ -574,6 +574,7 @@ function vPlano(){
   const conc=SUBJECTS.filter(s=>isComplete(s.id));
   h+=`<section class="card"><h2>Concluídas ✅</h2><div class="chips">${conc.length?conc.map(s=>`<span class="chip"><span class="dot" style="background:${s.c}"></span>${s.s}</span>`).join(''):'<span class="sub">Nenhuma ainda. Bora!</span>'}</div></section>`;
   h+=`<button class="btn sec full" data-act="newsubj">＋ Nova matéria</button>`;
+  if(S.custom.hidden.length)h+=`<button class="btn sec full" data-act="restoresubj">↩ Restaurar matérias do edital removidas (${S.custom.hidden.length})</button>`;
   h+=`<button class="btn ghost full" data-act="resetplan">Restaurar cronograma original</button>`;
   return h;
 }
@@ -723,6 +724,7 @@ function purgeTopics(pred){ // remove dados dos tópicos escolhidos
 }
 function deleteSubject(sid){
   if(!confirm('Excluir esta matéria, seus tópicos, questões, aulas e revisões? Isso não pode ser desfeito.'))return;
+  if(BASE_IDS.has(sid)){if(!S.custom.hidden.includes(sid))S.custom.hidden.push(sid)}
   S.custom.subjects=S.custom.subjects.filter(x=>x.id!==sid);S.custom.topics=S.custom.topics.filter(x=>x.sid!==sid);
   purgeTopics(k=>k.startsWith(sid+'.'));S.sessions=S.sessions.filter(x=>x.s!==sid);
   for(const d in S.lessons){delete S.lessons[d][sid];if(!Object.keys(S.lessons[d]).length)delete S.lessons[d]}
@@ -776,6 +778,7 @@ document.addEventListener('click',ev=>{
     case'editsubj':openEditSubject(D.s);break;
     case'savesubjedit':saveEditSubject(D.s);break;
     case'delsubj':deleteSubject(D.s);break;
+    case'restoresubj':S.custom.hidden=[];commitCustom();render();toast('Matérias restauradas (sem os dados antigos)');break;
     case'deltopic':deleteTopic(id);break;
     case'renametopic':renameTopic(id);break;
     case'lsn':setLessons(D.d,D.s,lessonsOn(D.d,D.s)+ +D.v);render();if(D.sheet)openLessons(D.d);break;
@@ -792,7 +795,7 @@ document.addEventListener('click',ev=>{
     case'slot':openSlot(+D.d,+D.i);break;
     case'setslot':{const d=+D.d,i=+D.i;if(i>=0)S.schedule[d][i]=D.to;else S.schedule[d].push(D.to);save();closeSheet();render();break}
     case'rmslot':S.schedule[+D.d].splice(+D.i,1);save();closeSheet();render();break;
-    case'resetplan':if(confirm('Restaurar o cronograma original?')){S.schedule=defState().schedule;save();render()}break;
+    case'resetplan':if(confirm('Restaurar o cronograma original?')){S.schedule=defState().schedule;for(const d in S.schedule)S.schedule[d]=S.schedule[d].filter(x=>SJ[x]);save();render()}break;
     case'export':exportData();break;
     case'import':$('#file').click();break;
     case'install':deferredPrompt&&deferredPrompt.prompt();break;
